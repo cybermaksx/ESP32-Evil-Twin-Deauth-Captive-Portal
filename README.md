@@ -134,10 +134,12 @@ embedded as strings in the sketch). Key changes in this rebuild:
   first scan now runs at boot;
 - `index()` renamed (conflicted with the libc function of the same name).
 
-The whole program lives in a single sketch, `NetworkDeAuth.ino`: captive
-portal HTML/CSS is generated with string functions (`header()`, `footer()`,
-`indexPage()`, the `_tempHTML` table template) rather than served from a
-filesystem.
+The whole program lives in a single sketch, `NetworkDeAuth.ino`. The static
+HTML/CSS (the `LURE_CSS`, `PANEL_CSS` and `PANEL_HEAD` constants) is held in
+`const char[]`, which lives in flash on the ESP32 with no `PROGMEM` needed and
+is never copied into the heap; the per-request parts (network list, capture
+log) are assembled on top of it by `indexPage()` and `controlPage()` rather
+than served from a filesystem.
 
 ---
 
