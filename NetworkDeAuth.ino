@@ -108,7 +108,9 @@ int purgeOldEntries() {
     int tab = line.indexOf('\t');
     if (tab <= 0) continue;
     uint32_t t = line.substring(0, tab).toInt();
-    if (nowSec >= t && (nowSec - t) < LOG_TTL_SEC) keep += line + "\n";
+    // keep entries newer than our clock (uptime counter regressed across a reboot)
+    // as well as those still inside the TTL; only genuinely old ones are dropped
+    if (nowSec < t || (nowSec - t) < LOG_TTL_SEC) keep += line + "\n";
     else dropped++;
   }
   if (dropped) _logRaw = keep;
@@ -205,6 +207,7 @@ void logAttempt(const String& ssid, const String& pass) {
   }
   purgeOldEntries();
   _log = logToHtml();
+  saveUptime(); // persist the clock first, so the stored uptime never lags behind this entry's timestamp across a reboot
   saveLog();
   Serial.println("[CAPTURED] " + ssid + " -> " + pass);
 }
