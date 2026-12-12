@@ -21,11 +21,18 @@ Demonstrate on your own hotspot or a dedicated lab SSID.
 
 ### Stage 0 - control hotspot
 
-After boot the ESP32 exposes an access point:
+After boot the ESP32 exposes an access point. Its SSID, password and the admin
+token that guards the panel all come from `secrets.h` (see
+[section 4.2](#42-set-your-secrets-do-this-first)); the defaults in
+`secrets.h.example` are placeholders you are expected to change:
 
-- SSID: `WiPhi_34732`
-- Password: `d347h320`
-- Management panel: `http://192.168.4.1/admin`
+- SSID: `CONTROL_AP_SSID`
+- Password: `CONTROL_AP_PASS`
+- Management panel: `http://192.168.4.1/admin?token=ADMIN_TOKEN`
+
+The panel and every control command require the admin token — without it the
+board answers `401`. This stops a connected victim from opening the panel and
+stopping the attack from their own browser once the evil twin is live.
 
 Every 15 seconds the board scans the 2.4 GHz band and lists nearby networks
 (SSID, BSSID, channel) in the panel. Scanning pauses while deauthing, because
@@ -98,11 +105,12 @@ Important workflow detail:
 - While the evil twin is running, the built-in AP carries the **victim's
   SSID**, and `/` serves the lure page. Phones auto-open the lure page on
   connect, which hides the panel.
-- The management panel is still reachable at **`http://192.168.4.1/admin`**
-  on the same network - open this address manually in a browser.
+- The management panel is still reachable at
+  **`http://192.168.4.1/admin?token=<your token>`** on the same network - open
+  this address manually in a browser.
 - The network list is frozen while the evil twin is live (scanning is
   suspended so it does not stall the captive portal).
-- `Stop EvilTwin` restores the `WiPhi_34732` control hotspot immediately,
+- `Stop EvilTwin` restores the control hotspot immediately,
   without a reboot. A power cycle is the fallback if you lose track of the
   panel (for example, if the phone bounced between networks).
 - Captured credentials are safe either way: they are held in NVS flash and
@@ -132,7 +140,11 @@ embedded as strings in the sketch). Key changes in this rebuild:
   auto-connect to the victim network after a reboot and break the AP;
 - scanning does not block the portal while the evil twin is live, and a
   first scan now runs at boot;
-- `index()` renamed (conflicted with the libc function of the same name).
+- `index()` renamed (conflicted with the libc function of the same name);
+- admin-token auth on the panel (`/`, `/admin`) and on every control command,
+  so a connected victim cannot stop the attack from their own browser;
+- the token and the control-hotspot credentials moved out of the sketch into a
+  gitignored `secrets.h`, so they are no longer baked into the published source.
 
 The whole program lives in a single sketch, `NetworkDeAuth.ino`. The static
 HTML/CSS (the `LURE_CSS`, `PANEL_CSS` and `PANEL_HEAD` constants) is held in
@@ -156,7 +168,24 @@ than served from a filesystem.
 - **Arduino ESP32 core 3.x**, installed either through the Arduino IDE board
   manager or through `arduino-cli` (below).
 
-### 4.2 Sketch folder layout (do this first)
+### 4.2 Set your secrets (do this first)
+
+The sketch reads the admin token and the control-hotspot credentials from
+`secrets.h`, which is **not** in the repository (`.gitignore`). Create it from
+the template and set your own values before compiling:
+
+```bash
+cp secrets.h.example secrets.h
+# then edit secrets.h:
+#   ADMIN_TOKEN      long random value, e.g. `openssl rand -hex 16`
+#   CONTROL_AP_SSID  name of the control hotspot you connect to
+#   CONTROL_AP_PASS  its WPA2 password (8-63 characters)
+```
+
+The build will fail to compile without `secrets.h`. Keep it local — never commit
+it, and don't reuse a token you have published anywhere.
+
+### 4.3 Sketch folder layout
 
 The Arduino toolchain requires the main sketch to sit in a folder of the
 **same name** as the `.ino` file. This repository ships the sketch as
@@ -165,13 +194,14 @@ called `NetworkDeAuth/`:
 
 ```bash
 mkdir -p NetworkDeAuth
-cp NetworkDeAuth.ino NetworkDeAuth/
+cp NetworkDeAuth.ino secrets.h NetworkDeAuth/
 ```
 
-Open `NetworkDeAuth/NetworkDeAuth.ino` in the IDE, or point `arduino-cli` at
-the `NetworkDeAuth` folder.
+`secrets.h` has to sit next to the sketch (the `.ino` includes it), so copy it
+into the folder too. Open `NetworkDeAuth/NetworkDeAuth.ino` in the IDE, or point
+`arduino-cli` at the `NetworkDeAuth` folder.
 
-### 4.3 Flashing with arduino-cli (Linux)
+### 4.4 Flashing with arduino-cli (Linux)
 
 ```bash
 # one-time: install the ESP32 core
@@ -199,7 +229,7 @@ If the upload stalls at `Connecting....`, hold the board's **BOOT** button
 while it starts (release once flashing begins). Boards with an auto-reset
 circuit do not need this.
 
-### 4.4 Flashing with the Arduino IDE
+### 4.5 Flashing with the Arduino IDE
 
 1. **File -> Preferences -> Additional boards manager URLs**, add
    `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`.
@@ -210,21 +240,21 @@ circuit do not need this.
 5. **Tools -> Port**, select the port the board enumerated on.
 6. Click **Upload** (hold **BOOT** if it stalls at `Connecting....`).
 
-### 4.5 First boot / verifying it flashed
+### 4.6 First boot / verifying it flashed
 
 Open the serial monitor at **115200 baud** (`arduino-cli monitor -p
 /dev/ttyUSB0 -c baudrate=115200`, or the IDE's Serial Monitor). On boot the
-board prints its status and starts the `WiPhi_34732` control hotspot; from a
-phone or laptop, join it (password `d347h320`) and open
-`http://192.168.4.1/admin` to confirm the panel loads.
+board prints its status and starts the control hotspot; from a phone or laptop,
+join it (the `CONTROL_AP_SSID` / `CONTROL_AP_PASS` you set in `secrets.h`) and
+open `http://192.168.4.1/admin?token=<your token>` to confirm the panel loads.
 
 Once flashed, the board runs standalone - it can be powered from a phone
 power bank, with no serial connection needed during the demonstration.
 
 ## 5. Demo procedure (own network only)
 
-1. Join `WiPhi_34732` (password `d347h320`) and open
-   `http://192.168.4.1/admin`.
+1. Join the control hotspot (`CONTROL_AP_SSID` / `CONTROL_AP_PASS` from
+   `secrets.h`) and open `http://192.168.4.1/admin?token=<your token>`.
 2. Select a network you own (for example, your phone's hotspot).
 3. `Start deauthing` - clients drop the real AP.
 4. `Start EvilTwin` - the clone appears on the same channel.
@@ -235,8 +265,8 @@ power bank, with no serial connection needed during the demonstration.
 
 ## 6. Known limitations
 
-- The panel and log have no authentication; this is a lab device, not a
-  production appliance.
+- The panel is guarded by a single static admin token over plain HTTP, with no
+  TLS and no rate limiting; this is a lab device, not a production appliance.
 - The 24-hour TTL counts board uptime, not wall-clock time, since there is
   no battery-backed RTC on the board.
 - WPA3-only targets and enterprise (802.1X) networks are out of scope.

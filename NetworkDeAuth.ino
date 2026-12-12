@@ -4,6 +4,7 @@
 #include <DNSServer.h>
 #include "esp_wifi.h"
 #include <Preferences.h>
+#include "secrets.h" // ADMIN_TOKEN, CONTROL_AP_SSID, CONTROL_AP_PASS (gitignored; copy from secrets.h.example)
 Preferences prefs; // NVS flash: log + uptime survive reboots
 
 String bytesToStr(const uint8_t* b, uint32_t size);
@@ -21,7 +22,7 @@ const byte DNS_PORT = 53;
 DNSServer dnsServer;
 WebServer webServer(80);
 
-const char* ADMIN_TOKEN = "7f9a2c8e4b1d603f9a5e8c2b7d41096e"; // hardcode token for /admin and /clear
+// ADMIN_TOKEN is defined in secrets.h (kept out of version control).
 
 // true when the request carries the admin token; callers decide what to send on failure
 bool checkToken() {
@@ -337,7 +338,7 @@ void setup() {
   performScan(); // so the admin page has networks right after boot
 }
 
-// control hotspot: WiPhi_34732, what the operator connects to
+// control hotspot (CONTROL_AP_SSID from secrets.h): what the operator connects to
 void startControlAP() {
   hotspot_active = false;
   verifyPending = false; // a check still waiting for its WiFi.begin() must not run against the control AP
@@ -345,7 +346,7 @@ void startControlAP() {
   dnsServer.stop();
   WiFi.softAPdisconnect(true);
   WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
-  WiFi.softAP("WiPhi_34732", "d347h320");
+  WiFi.softAP(CONTROL_AP_SSID, CONTROL_AP_PASS);
   dnsServer.start(DNS_PORT, "*", IPAddress(192, 168, 4, 1));
 }
 
