@@ -272,7 +272,18 @@ power bank, with no serial connection needed during the demonstration.
 - WPA3-only targets and enterprise (802.1X) networks are out of scope.
 - Scan results are capped at 16 networks.
 
-## 7. License
+## 7. Credits
+
+- Rebuild and maintenance by [cybermaksx](https://github.com/cybermaksx).
+- [Codistri](https://github.com/Codistri) co-authored the rebuild — the
+  admin-token authentication on the panel and control commands, the `String`
+  concatenation rework that avoids heap fragmentation on the ESP32, the periodic
+  uptime save that reduces NVS flash wear, and general refactoring.
+- Original project:
+  [aadesh0706/IOT-ESP32-Evil-Twin-WiFi-Hacking-Deauthentication-Captive-Portal](https://github.com/aadesh0706/IOT-ESP32-Evil-Twin-WiFi-Hacking-Deauthentication-Captive-Portal)
+  (MIT).
+
+## 8. License
 
 MIT. The original project and this rebuild are strictly for educational and
 authorized testing purposes.
