@@ -285,5 +285,10 @@ power bank, with no serial connection needed during the demonstration.
 
 ## 8. License
 
-MIT. The original project and this rebuild are strictly for educational and
-authorized testing purposes.
+**GNU General Public License v3.0 or later** (see [`LICENSE`](LICENSE)).
+
+This rebuild is based on aadesh0706's original project, which is MIT-licensed.
+The MIT License permits relicensing a derivative work under the GPL, as long as
+the original copyright and permission notice are retained — that notice is kept
+in [`NOTICE`](NOTICE). The original project and this rebuild are strictly for
+educational and authorized testing purposes.

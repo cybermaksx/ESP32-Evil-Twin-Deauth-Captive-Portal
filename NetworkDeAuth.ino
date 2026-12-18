@@ -1,3 +1,17 @@
+// ESP32 Evil Twin + Deauthentication + Captive Portal (Rebuilt)
+// Copyright (C) 2026 cybermaksx — co-authored by Codistri (https://github.com/Codistri)
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version. It is distributed WITHOUT ANY WARRANTY. See the LICENSE file for the
+// full text, and NOTICE for the retained MIT notice of the original work by
+// aadesh0706 (https://github.com/aadesh0706) that this rebuild is based on.
+//
+// For educational and authorized testing only.
+
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
